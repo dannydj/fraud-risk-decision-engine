@@ -68,10 +68,12 @@ This backend currently includes:
 - Versioned REST endpoints for authentication and transaction evaluations.
 - Structured validation and malformed-request error responses.
 - Unit, application, and Spring MVC integration tests.
+- Flyway-managed PostgreSQL audit schema.
+- JDBC audit persistence adapter.
+- PostgreSQL integration tests with Testcontainers.
 
 The following capabilities are **not** implemented yet:
 
-- PostgreSQL persistence.
 - Evaluation audit history.
 - Idempotency storage.
 - Configurable rules or decision thresholds.
@@ -366,3 +368,135 @@ This includes:
 - missing request bodies.
 
 Parser and conversion details are not exposed in the response.
+
+## PostgreSQL audit persistence
+
+The backend includes a PostgreSQL adapter for storing and retrieving complete
+risk evaluation audit records through the application output ports.
+
+The adapter persists:
+
+- the evaluation ID;
+- the evaluated event ID;
+- the evaluation type;
+- the evaluation timestamp;
+- the risk score;
+- the decision;
+- the ordered and explainable rule results.
+
+The domain and application layers remain independent of JDBC, Flyway, SQL, and
+PostgreSQL.
+
+### Start a local PostgreSQL instance
+
+Docker can be used to start a local development database:
+
+```bash
+docker run --name fraud-risk-postgres \
+  --detach \
+  --publish 5432:5432 \
+  --env POSTGRES_DB=fraud_risk \
+  --env POSTGRES_USER=fraud_risk \
+  --env POSTGRES_PASSWORD=fraud_risk \
+  postgres:16-alpine
+```
+
+The example credentials are intended only for local development.
+
+### Configure the backend
+
+Set the datasource configuration before starting the application:
+
+```bash
+export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/fraud_risk
+export SPRING_DATASOURCE_USERNAME=fraud_risk
+export SPRING_DATASOURCE_PASSWORD=fraud_risk
+export FRAUD_RISK_AUDIT_PERSISTENCE_ENABLED=true
+```
+
+Then start the backend:
+
+```bash
+./mvnw spring-boot:run
+```
+
+Do not commit production database credentials, connection strings, or secrets
+to the repository.
+
+### Flyway migrations
+
+Flyway executes database migrations automatically during application startup.
+
+The initial migration is:
+
+```text
+db/migration/V1__create_risk_evaluation_audit_tables.sql
+```
+
+It creates:
+
+```text
+risk_evaluation_audit
+risk_evaluation_audit_rule_result
+```
+
+The rule-result table stores `rule_position`, allowing the adapter to restore
+the rule results in their original evaluation order.
+
+Flyway also maintains its own schema-history table. Existing migrations must not
+be edited after release; future database changes should be introduced through
+new versioned migration files.
+
+### Transaction behavior
+
+Saving an audit and its rule results occurs inside one database transaction.
+
+```text
+Insert audit header
+        ↓
+Insert ordered rule results
+        ↓
+Commit
+```
+
+When any child insertion fails, the complete operation is rolled back, so an
+incomplete audit is not retained.
+
+Duplicate evaluation IDs are rejected by the database primary key and do not
+replace the original audit.
+
+### PostgreSQL integration tests
+
+The PostgreSQL adapter is tested with Testcontainers:
+
+```bash
+./mvnw clean test
+```
+
+Docker must be running when these tests execute.
+
+The integration test:
+
+- starts a temporary PostgreSQL container;
+- applies the Flyway migration;
+- saves and retrieves authentication and transaction audits;
+- verifies rule-result ordering;
+- verifies missing-record behavior;
+- verifies duplicate-ID behavior;
+- verifies transactional rollback.
+
+The temporary container and its data are removed after the test execution.
+
+### Current application boundary
+
+The persistence adapter is registered as a Spring bean and can be injected
+through either output port:
+
+```text
+SaveRiskEvaluationAuditPort
+FindRiskEvaluationAuditPort
+```
+
+The authentication and transaction evaluation services do not yet invoke the
+save port automatically. Connecting completed evaluations to audit persistence
+belongs to a subsequent application-service change.
