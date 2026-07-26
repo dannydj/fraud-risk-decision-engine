@@ -5,13 +5,20 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
 import com.dannymedrano.fraudrisk.application.port.in.transaction.EvaluateTransactionRiskCommand;
+import com.dannymedrano.fraudrisk.application.port.out.audit.SaveRiskEvaluationAuditPort;
+import com.dannymedrano.fraudrisk.application.service.audit.RiskEvaluationAuditFactory;
+import com.dannymedrano.fraudrisk.domain.audit.RiskEvaluationAudit;
+import com.dannymedrano.fraudrisk.domain.audit.RiskEvaluationType;
 import com.dannymedrano.fraudrisk.domain.evaluation.Decision;
 import com.dannymedrano.fraudrisk.domain.evaluation.RiskScore;
 import com.dannymedrano.fraudrisk.domain.evaluation.transaction.TransactionRiskEvaluation;
@@ -27,47 +34,101 @@ class TransactionRiskEvaluationServiceTest {
 
   private static final Instant OCCURRED_AT = Instant.parse("2026-07-24T03:00:00Z");
 
+  private static final Instant EVALUATED_AT = Instant.parse("2026-07-26T05:00:00Z");
+
   private final TransactionRiskEvaluator evaluator = new TransactionRiskEvaluator(
       List.of(
           new NewBeneficiaryTransactionRule(),
           new TransactionVelocityRiskRule()));
 
-  private final TransactionRiskEvaluationService service = new TransactionRiskEvaluationService(evaluator);
+  private final RiskEvaluationAuditFactory auditFactory = new RiskEvaluationAuditFactory(
+      () -> "synthetic-transaction-evaluation-001",
+      Clock.fixed(
+          EVALUATED_AT,
+          ZoneOffset.UTC));
+
+  private final AtomicInteger saveCount = new AtomicInteger();
+
+  private final AtomicReference<RiskEvaluationAudit> savedAudit = new AtomicReference<>();
+
+  private final SaveRiskEvaluationAuditPort saveAuditPort = audit -> {
+    saveCount.incrementAndGet();
+    savedAudit.set(audit);
+  };
+
+  private final TransactionRiskEvaluationService service = new TransactionRiskEvaluationService(
+      evaluator,
+      auditFactory,
+      saveAuditPort);
 
   @Test
   void shouldEvaluateTransactionRiskCommand() {
-    EvaluateTransactionRiskCommand command = new EvaluateTransactionRiskCommand(
-        "synthetic-transaction-002",
-        OCCURRED_AT,
-        "synthetic-actor-002",
-        TransactionType.TRANSFER,
-        new BigDecimal("1500.00"),
-        "USD",
-        "synthetic-destination-002",
-        true,
-        5);
-
-    TransactionRiskEvaluation evaluation = service.evaluate(command);
+    TransactionRiskEvaluation evaluation = service.evaluate(
+        createValidCommand());
 
     assertEquals(
         "synthetic-transaction-002",
         evaluation.eventId());
-    assertEquals(new RiskScore(65), evaluation.riskScore());
-    assertEquals(Decision.REVIEW, evaluation.decision());
-    assertEquals(2, evaluation.ruleResults().size());
+    assertEquals(
+        new RiskScore(65),
+        evaluation.riskScore());
+    assertEquals(
+        Decision.REVIEW,
+        evaluation.decision());
+    assertEquals(
+        2,
+        evaluation.ruleResults().size());
     assertEquals(
         "NEW_BENEFICIARY",
-        evaluation.ruleResults().get(0).ruleCode());
+        evaluation.ruleResults()
+            .get(0)
+            .ruleCode());
     assertEquals(
         "TRANSACTION_VELOCITY",
-        evaluation.ruleResults().get(1).ruleCode());
+        evaluation.ruleResults()
+            .get(1)
+            .ruleCode());
+  }
+
+  @Test
+  void shouldSaveTransactionAuditExactlyOnce() {
+    TransactionRiskEvaluation evaluation = service.evaluate(
+        createValidCommand());
+
+    RiskEvaluationAudit audit = savedAudit.get();
+
+    assertEquals(1, saveCount.get());
+    assertEquals(
+        "synthetic-transaction-evaluation-001",
+        audit.evaluationId());
+    assertEquals(
+        evaluation.eventId(),
+        audit.eventId());
+    assertEquals(
+        RiskEvaluationType.TRANSACTION,
+        audit.evaluationType());
+    assertEquals(
+        EVALUATED_AT,
+        audit.evaluatedAt());
+    assertEquals(
+        evaluation.riskScore(),
+        audit.riskScore());
+    assertEquals(
+        evaluation.decision(),
+        audit.decision());
+    assertEquals(
+        evaluation.ruleResults(),
+        audit.ruleResults());
   }
 
   @Test
   void shouldRejectNullEvaluator() {
     IllegalArgumentException exception = assertThrows(
         IllegalArgumentException.class,
-        () -> new TransactionRiskEvaluationService(null));
+        () -> new TransactionRiskEvaluationService(
+            null,
+            auditFactory,
+            saveAuditPort));
 
     assertEquals(
         "Transaction risk evaluator must not be null",
@@ -75,7 +136,35 @@ class TransactionRiskEvaluationServiceTest {
   }
 
   @Test
-  void shouldRejectNullCommand() {
+  void shouldRejectNullAuditFactory() {
+    IllegalArgumentException exception = assertThrows(
+        IllegalArgumentException.class,
+        () -> new TransactionRiskEvaluationService(
+            evaluator,
+            null,
+            saveAuditPort));
+
+    assertEquals(
+        "Risk evaluation audit factory must not be null",
+        exception.getMessage());
+  }
+
+  @Test
+  void shouldRejectNullSaveAuditPort() {
+    IllegalArgumentException exception = assertThrows(
+        IllegalArgumentException.class,
+        () -> new TransactionRiskEvaluationService(
+            evaluator,
+            auditFactory,
+            null));
+
+    assertEquals(
+        "Save risk evaluation audit port must not be null",
+        exception.getMessage());
+  }
+
+  @Test
+  void shouldRejectNullCommandWithoutSavingAudit() {
     IllegalArgumentException exception = assertThrows(
         IllegalArgumentException.class,
         () -> service.evaluate(null));
@@ -83,10 +172,11 @@ class TransactionRiskEvaluationServiceTest {
     assertEquals(
         "Transaction risk command must not be null",
         exception.getMessage());
+    assertEquals(0, saveCount.get());
   }
 
   @Test
-  void shouldPropagateDomainValidationForBlankEventId() {
+  void shouldNotSaveAuditWhenDomainValidationFails() {
     EvaluateTransactionRiskCommand command = new EvaluateTransactionRiskCommand(
         "   ",
         OCCURRED_AT,
@@ -105,6 +195,7 @@ class TransactionRiskEvaluationServiceTest {
     assertEquals(
         "Event ID must not be blank",
         exception.getMessage());
+    assertEquals(0, saveCount.get());
   }
 
   @Test
@@ -127,6 +218,7 @@ class TransactionRiskEvaluationServiceTest {
     assertEquals(
         "Recent transaction count must not be negative",
         exception.getMessage());
+    assertEquals(0, saveCount.get());
   }
 
   @Test
@@ -141,13 +233,17 @@ class TransactionRiskEvaluationServiceTest {
           "Capture transaction event",
           false,
           0,
-          "Captures the event for testing",
+          "Captures the synthetic event for testing",
           "1.0");
     };
 
     TransactionRiskEvaluationService mappingService = new TransactionRiskEvaluationService(
         new TransactionRiskEvaluator(
-            List.of(capturingRule)));
+            List.of(capturingRule)),
+        auditFactory,
+        audit -> {
+          // Persistence is not relevant to this mapping test.
+        });
 
     EvaluateTransactionRiskCommand command = new EvaluateTransactionRiskCommand(
         "synthetic-transaction-mapping-001",
@@ -166,13 +262,19 @@ class TransactionRiskEvaluationServiceTest {
 
     assertNotNull(event);
     assertEquals(command.eventId(), event.eventId());
-    assertEquals(command.occurredAt(), event.occurredAt());
-    assertEquals(command.actorReference(), event.actorReference());
+    assertEquals(
+        command.occurredAt(),
+        event.occurredAt());
+    assertEquals(
+        command.actorReference(),
+        event.actorReference());
     assertEquals(
         command.transactionType(),
         event.transactionType());
     assertEquals(command.amount(), event.amount());
-    assertEquals(command.currency(), event.currency());
+    assertEquals(
+        command.currency(),
+        event.currency());
     assertEquals(
         command.destinationReference(),
         event.destinationReference());
@@ -186,79 +288,85 @@ class TransactionRiskEvaluationServiceTest {
 
   @Test
   void shouldAllowTransactionWithoutRiskSignals() {
-    EvaluateTransactionRiskCommand command = new EvaluateTransactionRiskCommand(
-        "synthetic-transaction-003",
-        OCCURRED_AT,
-        "synthetic-actor-003",
-        TransactionType.PAYMENT,
-        new BigDecimal("80.00"),
-        "USD",
-        "synthetic-destination-003",
+    TransactionRiskEvaluation evaluation = service.evaluate(
+        createCommand(
+            "synthetic-transaction-003",
+            false,
+            1));
+
+    assertEquals(
+        new RiskScore(0),
+        evaluation.riskScore());
+    assertEquals(
+        Decision.ALLOW,
+        evaluation.decision());
+    assertEquals(
         false,
-        1);
-
-    TransactionRiskEvaluation evaluation = service.evaluate(command);
-
-    assertEquals(new RiskScore(0), evaluation.riskScore());
-    assertEquals(Decision.ALLOW, evaluation.decision());
-    assertEquals(false, evaluation.ruleResults().get(0).triggered());
-    assertEquals(false, evaluation.ruleResults().get(1).triggered());
+        evaluation.ruleResults()
+            .get(0)
+            .triggered());
+    assertEquals(
+        false,
+        evaluation.ruleResults()
+            .get(1)
+            .triggered());
   }
 
   @Test
   void shouldAllowTransactionWithOnlyNewBeneficiaryRisk() {
-    EvaluateTransactionRiskCommand command = new EvaluateTransactionRiskCommand(
-        "synthetic-transaction-004",
-        OCCURRED_AT,
-        "synthetic-actor-004",
-        TransactionType.TRANSFER,
-        new BigDecimal("500.00"),
-        "USD",
-        "synthetic-destination-004",
+    TransactionRiskEvaluation evaluation = service.evaluate(
+        createCommand(
+            "synthetic-transaction-004",
+            true,
+            1));
+
+    assertEquals(
+        new RiskScore(30),
+        evaluation.riskScore());
+    assertEquals(
+        Decision.ALLOW,
+        evaluation.decision());
+    assertEquals(
         true,
-        1);
-
-    TransactionRiskEvaluation evaluation = service.evaluate(command);
-
-    assertEquals(new RiskScore(30), evaluation.riskScore());
-    assertEquals(Decision.ALLOW, evaluation.decision());
-    assertEquals(true, evaluation.ruleResults().get(0).triggered());
-    assertEquals(false, evaluation.ruleResults().get(1).triggered());
+        evaluation.ruleResults()
+            .get(0)
+            .triggered());
+    assertEquals(
+        false,
+        evaluation.ruleResults()
+            .get(1)
+            .triggered());
   }
 
   @Test
   void shouldAllowTransactionWithOnlyVelocityRisk() {
-    EvaluateTransactionRiskCommand command = new EvaluateTransactionRiskCommand(
-        "synthetic-transaction-005",
-        OCCURRED_AT,
-        "synthetic-actor-005",
-        TransactionType.PAYMENT,
-        new BigDecimal("120.00"),
-        "USD",
-        "synthetic-destination-005",
+    TransactionRiskEvaluation evaluation = service.evaluate(
+        createCommand(
+            "synthetic-transaction-005",
+            false,
+            5));
+
+    assertEquals(
+        new RiskScore(35),
+        evaluation.riskScore());
+    assertEquals(
+        Decision.ALLOW,
+        evaluation.decision());
+    assertEquals(
         false,
-        5);
-
-    TransactionRiskEvaluation evaluation = service.evaluate(command);
-
-    assertEquals(new RiskScore(35), evaluation.riskScore());
-    assertEquals(Decision.ALLOW, evaluation.decision());
-    assertEquals(false, evaluation.ruleResults().get(0).triggered());
-    assertEquals(true, evaluation.ruleResults().get(1).triggered());
+        evaluation.ruleResults()
+            .get(0)
+            .triggered());
+    assertEquals(
+        true,
+        evaluation.ruleResults()
+            .get(1)
+            .triggered());
   }
 
   @Test
   void shouldReturnEvaluationProducedByEvaluator() {
-    EvaluateTransactionRiskCommand command = new EvaluateTransactionRiskCommand(
-        "synthetic-transaction-006",
-        OCCURRED_AT,
-        "synthetic-actor-006",
-        TransactionType.TRANSFER,
-        new BigDecimal("900.00"),
-        "USD",
-        "synthetic-destination-006",
-        true,
-        5);
+    EvaluateTransactionRiskCommand command = createValidCommand();
 
     TransactionEvent event = new TransactionEvent(
         command.eventId(),
@@ -275,6 +383,59 @@ class TransactionRiskEvaluationServiceTest {
 
     TransactionRiskEvaluation actualEvaluation = service.evaluate(command);
 
-    assertEquals(expectedEvaluation, actualEvaluation);
+    assertEquals(
+        expectedEvaluation,
+        actualEvaluation);
+  }
+
+  @Test
+  void shouldPropagateAuditPersistenceFailure() {
+    SaveRiskEvaluationAuditPort failingPort = audit -> {
+      throw new IllegalStateException(
+          "Synthetic audit persistence failure");
+    };
+
+    TransactionRiskEvaluationService failingService = new TransactionRiskEvaluationService(
+        evaluator,
+        auditFactory,
+        failingPort);
+
+    IllegalStateException exception = assertThrows(
+        IllegalStateException.class,
+        () -> failingService.evaluate(
+            createValidCommand()));
+
+    assertEquals(
+        "Synthetic audit persistence failure",
+        exception.getMessage());
+  }
+
+  private EvaluateTransactionRiskCommand createValidCommand() {
+    return new EvaluateTransactionRiskCommand(
+        "synthetic-transaction-002",
+        OCCURRED_AT,
+        "synthetic-actor-002",
+        TransactionType.TRANSFER,
+        new BigDecimal("1500.00"),
+        "USD",
+        "synthetic-destination-002",
+        true,
+        5);
+  }
+
+  private EvaluateTransactionRiskCommand createCommand(
+      String eventId,
+      boolean newBeneficiary,
+      int recentTransactionCount) {
+    return new EvaluateTransactionRiskCommand(
+        eventId,
+        OCCURRED_AT,
+        "synthetic-actor",
+        TransactionType.TRANSFER,
+        new BigDecimal("500.00"),
+        "USD",
+        "synthetic-destination",
+        newBeneficiary,
+        recentTransactionCount);
   }
 }

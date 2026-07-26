@@ -6,6 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import com.dannymedrano.fraudrisk.application.port.in.transaction.EvaluateTransactionRiskUseCase;
+import com.dannymedrano.fraudrisk.application.port.out.audit.SaveRiskEvaluationAuditPort;
+import com.dannymedrano.fraudrisk.application.service.audit.RiskEvaluationAuditFactory;
 import com.dannymedrano.fraudrisk.application.service.transaction.TransactionRiskEvaluationService;
 import com.dannymedrano.fraudrisk.domain.evaluation.transaction.TransactionRiskEvaluator;
 import com.dannymedrano.fraudrisk.domain.rule.transaction.NewBeneficiaryTransactionRule;
@@ -36,7 +38,12 @@ public class TransactionRiskConfiguration {
 
   @Bean
   EvaluateTransactionRiskUseCase evaluateTransactionRiskUseCase(
-      TransactionRiskEvaluator evaluator) {
-    return new TransactionRiskEvaluationService(evaluator);
+      TransactionRiskEvaluator evaluator,
+      RiskEvaluationAuditFactory auditFactory,
+      SaveRiskEvaluationAuditPort saveAuditPort) {
+    return new TransactionRiskEvaluationService(
+        evaluator,
+        auditFactory,
+        saveAuditPort);
   }
 }

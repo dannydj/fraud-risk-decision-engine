@@ -71,6 +71,7 @@ This backend currently includes:
 - Flyway-managed PostgreSQL audit schema.
 - JDBC audit persistence adapter.
 - PostgreSQL integration tests with Testcontainers.
+- Automatic audit recording for completed authentication and transaction evaluations.
 
 The following capabilities are **not** implemented yet:
 
@@ -487,16 +488,117 @@ The integration test:
 
 The temporary container and its data are removed after the test execution.
 
-### Current application boundary
+### Automatic audit recording
 
-The persistence adapter is registered as a Spring bean and can be injected
-through either output port:
+Completed authentication and transaction evaluations are now converted into
+durable audit records by their respective application services.
+
+The application flow is:
+
+```text
+Authentication or transaction request
+        ↓
+Application service
+        ↓
+Domain risk evaluator
+        ↓
+Completed risk evaluation
+        ↓
+RiskEvaluationAuditFactory
+        ↓
+SaveRiskEvaluationAuditPort
+        ↓
+PostgreSQL audit adapter
+```
+
+For every successful evaluation, the audit record preserves:
+
+- a unique evaluation ID;
+- the original event ID;
+- the evaluation type;
+- the UTC evaluation timestamp;
+- the final risk score;
+- the decision;
+- the complete ordered rule results.
+
+Evaluation IDs are generated through `RiskEvaluationIdGenerator`. The default
+Spring implementation uses UUID values.
+
+Audit timestamps are obtained from an injectable `Clock`. The default Spring
+configuration uses `Clock.systemUTC()`, while tests can provide a fixed clock
+for deterministic assertions.
+
+The authentication and transaction services return the original domain
+evaluation unchanged after the audit has been saved.
+
+### Failure behavior
+
+Audit recording follows explicit failure semantics:
+
+- domain validation or evaluation failures occur before audit creation, so no
+  audit is saved;
+- a successful domain evaluation invokes the save port exactly once;
+- audit persistence failures are propagated to the caller;
+- the service does not report an unaudited successful evaluation when the
+  database write fails.
+
+The current implementation performs the evaluation first and then saves the
+audit. Coordinating both operations through messaging, an outbox pattern, or a
+larger distributed transaction remains outside the current scope.
+
+### Audit configuration
+
+Audit persistence is enabled by default:
+
+```properties
+fraud-risk.audit.persistence.enabled=true
+```
+
+When persistence is enabled, Spring injects the PostgreSQL adapter through:
 
 ```text
 SaveRiskEvaluationAuditPort
 FindRiskEvaluationAuditPort
 ```
 
-The authentication and transaction evaluation services do not yet invoke the
-save port automatically. Connecting completed evaluations to audit persistence
-belongs to a subsequent application-service change.
+Tests or environments that intentionally do not require a database can disable
+persistence:
+
+```properties
+fraud-risk.audit.persistence.enabled=false
+```
+
+When explicitly disabled, Spring provides a no-operation save port. This keeps
+web and application tests independent of PostgreSQL while preserving the same
+application-service dependency structure.
+
+Disabling audit persistence should be an explicit testing or development
+decision. Production environments should keep persistence enabled and provide
+a valid PostgreSQL datasource.
+
+### End-to-end audit integration tests
+
+The application-level audit integration test uses Spring Boot, Flyway,
+PostgreSQL, and Testcontainers together.
+
+It verifies that:
+
+- authentication evaluations are persisted through the complete application
+  service flow;
+- transaction evaluations are persisted through the complete application
+  service flow;
+- the correct evaluation type is stored;
+- scores, decisions, event IDs, and ordered rule results are preserved;
+- generated evaluation IDs are non-blank and unique;
+- persisted audits can be retrieved through
+  `FindRiskEvaluationAuditPort`;
+- each completed evaluation creates exactly one audit record.
+
+Run the complete test suite with Docker available:
+
+```bash
+./mvnw clean test
+```
+
+All integration-test identifiers, events, actors, destinations, and audit
+records are fictional and synthetic.
