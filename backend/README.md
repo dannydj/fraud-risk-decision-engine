@@ -72,10 +72,12 @@ This backend currently includes:
 - JDBC audit persistence adapter.
 - PostgreSQL integration tests with Testcontainers.
 - Automatic audit recording for completed authentication and transaction evaluations.
+- Versioned REST lookup for persisted audits by evaluation ID.
+- Structured `AUDIT_NOT_FOUND` responses for unknown audit IDs.
 
 The following capabilities are **not** implemented yet:
 
-- Evaluation audit history.
+- Audit listing, search, filtering, sorting, and pagination.
 - Idempotency storage.
 - Configurable rules or decision thresholds.
 - Fail-open and fail-closed behavior.
@@ -568,9 +570,10 @@ persistence:
 fraud-risk.audit.persistence.enabled=false
 ```
 
-When explicitly disabled, Spring provides a no-operation save port. This keeps
-web and application tests independent of PostgreSQL while preserving the same
-application-service dependency structure.
+When explicitly disabled, Spring provides a no-operation save port and a lookup
+port that returns no records. This keeps web and application tests independent
+of PostgreSQL while preserving the same application-service dependency
+structure.
 
 Disabling audit persistence should be an explicit testing or development
 decision. Production environments should keep persistence enabled and provide
@@ -592,6 +595,10 @@ It verifies that:
 - generated evaluation IDs are non-blank and unique;
 - persisted audits can be retrieved through
   `FindRiskEvaluationAuditPort`;
+- persisted audits can be retrieved through
+  `GET /api/v1/audits/{evaluationId}`;
+- missing evaluation IDs return structured HTTP `404` responses using
+  `AUDIT_NOT_FOUND`;
 - each completed evaluation creates exactly one audit record.
 
 Run the complete test suite with Docker available:
@@ -602,3 +609,122 @@ Run the complete test suite with Docker available:
 
 All integration-test identifiers, events, actors, destinations, and audit
 records are fictional and synthetic.
+
+## Risk evaluation audit lookup endpoint
+
+The backend exposes a versioned endpoint for retrieving one persisted
+authentication or transaction audit by its evaluation ID.
+
+The endpoint depends on the application input port rather than directly on
+JDBC, SQL, Flyway, or the PostgreSQL adapter.
+
+### Retrieve a persisted audit
+
+```bash
+curl --request GET \
+  --url http://localhost:8080/api/v1/audits/synthetic-evaluation-lookup-001
+```
+
+Example response:
+
+```json
+{
+  "evaluationId": "synthetic-evaluation-lookup-001",
+  "eventId": "synthetic-transaction-event-lookup-001",
+  "evaluationType": "TRANSACTION",
+  "evaluatedAt": "2026-07-27T06:15:00Z",
+  "riskScore": 65,
+  "decision": "REVIEW",
+  "ruleResults": [
+    {
+      "ruleCode": "NEW_BENEFICIARY",
+      "ruleName": "Transaction to a new beneficiary",
+      "triggered": true,
+      "scoreImpact": 30,
+      "explanation": "The synthetic transaction targets a newly added beneficiary",
+      "ruleVersion": "1.0"
+    },
+    {
+      "ruleCode": "TRANSACTION_VELOCITY",
+      "ruleName": "Elevated recent transaction activity",
+      "triggered": true,
+      "scoreImpact": 35,
+      "explanation": "The synthetic transaction count meets or exceeds the velocity threshold",
+      "ruleVersion": "1.0"
+    }
+  ]
+}
+```
+
+The same response model is used for `AUTHENTICATION` and `TRANSACTION`
+audits. Rule results remain in the order in which they were evaluated and
+persisted.
+
+The identifier above is illustrative and synthetic. The default application
+configuration generates UUID evaluation IDs.
+
+### Audit lookup flow
+
+```text
+GET /api/v1/audits/{evaluationId}
+        ↓
+RiskEvaluationAuditController
+        ↓
+FindRiskEvaluationAuditUseCase
+        ↓
+FindRiskEvaluationAuditService
+        ↓
+FindRiskEvaluationAuditPort
+        ↓
+PostgreSQL audit adapter
+        ↓
+RiskEvaluationAuditResponse
+```
+
+The application service validates the evaluation ID before invoking the
+persistence port.
+
+### Unknown evaluation IDs
+
+When no persisted audit matches the requested evaluation ID, the endpoint
+returns HTTP `404 Not Found` with the stable error code
+`AUDIT_NOT_FOUND`.
+
+```bash
+curl --request GET \
+  --url http://localhost:8080/api/v1/audits/synthetic-missing-evaluation-001
+```
+
+Example response:
+
+```json
+{
+  "timestamp": "2026-07-2,
+  "status": 404,
+  "error": "AUDIT_NOT_FOUND",
+  "message": "Risk evaluation audit not found for evaluation ID: synthetic-missing-evaluation-001",
+  "path": "/api/v1/audits/synthetic-missing-evaluation-001",
+  "fieldErrors": []
+}
+```
+
+The response does not expose SQL statements, database details, stack traces, or
+other infrastructure-specific information.
+
+### Audit lookup tests
+
+The audit lookup functionality is covered at multiple levels:
+
+- application-service unit tests verify delegation, validation, and missing
+  records;
+- response and controller unit tests verify complete field mapping;
+- Spring MVC tests verify authentication and transaction responses, rule-result
+  ordering, and structured `404` errors;
+- PostgreSQL end-to-end tests persist completed evaluations and retrieve them
+  through the REST endpoint using the complete Spring application context.
+
+Lookup by event ID, audit listing, search, filtering, sorting, and pagination
+remain outside the current scope.
+
+All request examples, evaluation IDs, event IDs, rule results, and audit records
+are fictional and synthetic.
