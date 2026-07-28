@@ -12,6 +12,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.dannymedrano.fraudrisk.application.service.audit.RiskEvaluationAuditNotFoundException;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 @RestControllerAdvice
@@ -24,10 +26,14 @@ public class GlobalExceptionHandler {
     List<FieldValidationErrorResponse> fieldErrors = exception.getBindingResult()
         .getFieldErrors()
         .stream()
-        .sorted(Comparator.comparing(FieldError::getField))
-        .map(fieldError -> new FieldValidationErrorResponse(
-            fieldError.getField(),
-            getValidationMessage(fieldError)))
+        .sorted(
+            Comparator.comparing(
+                FieldError::getField))
+        .map(
+            fieldError -> new FieldValidationErrorResponse(
+                fieldError.getField(),
+                getValidationMessage(
+                    fieldError)))
         .toList();
 
     HttpStatus status = HttpStatus.BAD_REQUEST;
@@ -64,10 +70,31 @@ public class GlobalExceptionHandler {
         .body(response);
   }
 
-  private String getValidationMessage(FieldError fieldError) {
+  @ExceptionHandler(RiskEvaluationAuditNotFoundException.class)
+  public ResponseEntity<ApiErrorResponse> handleRiskEvaluationAuditNotFound(
+      RiskEvaluationAuditNotFoundException exception,
+      HttpServletRequest request) {
+    HttpStatus status = HttpStatus.NOT_FOUND;
+
+    ApiErrorResponse response = new ApiErrorResponse(
+        Instant.now(),
+        status.value(),
+        "AUDIT_NOT_FOUND",
+        exception.getMessage(),
+        request.getRequestURI(),
+        List.of());
+
+    return ResponseEntity
+        .status(status)
+        .body(response);
+  }
+
+  private String getValidationMessage(
+      FieldError fieldError) {
     String defaultMessage = fieldError.getDefaultMessage();
 
-    if (defaultMessage == null || defaultMessage.isBlank()) {
+    if (defaultMessage == null
+        || defaultMessage.isBlank()) {
       return "Invalid value";
     }
 

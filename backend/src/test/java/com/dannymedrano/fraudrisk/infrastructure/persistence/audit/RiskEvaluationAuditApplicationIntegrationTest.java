@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -12,9 +15,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -38,6 +43,7 @@ import com.dannymedrano.fraudrisk.domain.event.transaction.TransactionType;
     "spring.autoconfigure.exclude=",
     "fraud-risk.audit.persistence.enabled=true"
 })
+@AutoConfigureMockMvc
 class RiskEvaluationAuditApplicationIntegrationTest {
 
   @Container
@@ -72,6 +78,9 @@ class RiskEvaluationAuditApplicationIntegrationTest {
 
   @Autowired
   private JdbcTemplate jdbcTemplate;
+
+  @Autowired
+  private MockMvc mockMvc;
 
   @BeforeEach
   void cleanDatabase() {
@@ -214,6 +223,173 @@ class RiskEvaluationAuditApplicationIntegrationTest {
     assertNotEquals(
         evaluationIds.get(0),
         evaluationIds.get(1));
+  }
+
+  @Test
+  void shouldPersistAndRetrieveAuthenticationAuditThroughRestApi()
+      throws Exception {
+    EvaluateAuthenticationRiskCommand command = new EvaluateAuthenticationRiskCommand(
+        "synthetic-auth-rest-event-001",
+        java.time.Instant.parse(
+            "2026-07-27T06:00:00Z"),
+        "synthetic-auth-rest-actor-001",
+        AuthenticationChannel.MOBILE,
+        true,
+        3);
+
+    AuthenticationRiskEvaluation evaluation = authenticationRiskUseCase.evaluate(
+        command);
+
+    String evaluationId = findEvaluationIdByEventId(
+        command.eventId());
+
+    mockMvc.perform(
+        get(
+            "/api/v1/audits/{evaluationId}",
+            evaluationId))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.evaluationId")
+                .value(evaluationId))
+        .andExpect(
+            jsonPath("$.eventId")
+                .value(command.eventId()))
+        .andExpect(
+            jsonPath("$.evaluationType")
+                .value("AUTHENTICATION"))
+        .andExpect(
+            jsonPath("$.evaluatedAt")
+                .exists())
+        .andExpect(
+            jsonPath("$.riskScore")
+                .value(
+                    evaluation
+                        .riskScore()
+                        .value()))
+        .andExpect(
+            jsonPath("$.decision")
+                .value(
+                    evaluation
+                        .decision()
+                        .name()))
+        .andExpect(
+            jsonPath("$.ruleResults.length()")
+                .value(
+                    evaluation
+                        .ruleResults()
+                        .size()))
+        .andExpect(
+            jsonPath("$.ruleResults[0].ruleCode")
+                .value(
+                    evaluation
+                        .ruleResults()
+                        .get(0)
+                        .ruleCode()))
+        .andExpect(
+            jsonPath("$.ruleResults[1].ruleCode")
+                .value(
+                    evaluation
+                        .ruleResults()
+                        .get(1)
+                        .ruleCode()));
+  }
+
+  @Test
+  void shouldPersistAndRetrieveTransactionAuditThroughRestApi()
+      throws Exception {
+    EvaluateTransactionRiskCommand command = new EvaluateTransactionRiskCommand(
+        "synthetic-transaction-rest-event-001",
+        java.time.Instant.parse(
+            "2026-07-27T06:15:00Z"),
+        "synthetic-transaction-rest-actor-001",
+        TransactionType.TRANSFER,
+        new BigDecimal("1500.00"),
+        "USD",
+        "synthetic-rest-destination-001",
+        true,
+        5);
+
+    TransactionRiskEvaluation evaluation = transactionRiskUseCase.evaluate(
+        command);
+
+    String evaluationId = findEvaluationIdByEventId(
+        command.eventId());
+
+    mockMvc.perform(
+        get(
+            "/api/v1/audits/{evaluationId}",
+            evaluationId))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.evaluationId")
+                .value(evaluationId))
+        .andExpect(
+            jsonPath("$.eventId")
+                .value(command.eventId()))
+        .andExpect(
+            jsonPath("$.evaluationType")
+                .value("TRANSACTION"))
+        .andExpect(
+            jsonPath("$.evaluatedAt")
+                .exists())
+        .andExpect(
+            jsonPath("$.riskScore")
+                .value(
+                    evaluation
+                        .riskScore()
+                        .value()))
+        .andExpect(
+            jsonPath("$.decision")
+                .value(
+                    evaluation
+                        .decision()
+                        .name()))
+        .andExpect(
+            jsonPath("$.ruleResults.length()")
+                .value(
+                    evaluation
+                        .ruleResults()
+                        .size()))
+        .andExpect(
+            jsonPath("$.ruleResults[0].ruleCode")
+                .value(
+                    "NEW_BENEFICIARY"))
+        .andExpect(
+            jsonPath("$.ruleResults[1].ruleCode")
+                .value(
+                    "TRANSACTION_VELOCITY"));
+  }
+
+  @Test
+  void shouldReturnNotFoundThroughFullSpringContext()
+      throws Exception {
+    String evaluationId = "synthetic-missing-rest-audit-001";
+
+    mockMvc.perform(
+        get(
+            "/api/v1/audits/{evaluationId}",
+            evaluationId))
+        .andExpect(status().isNotFound())
+        .andExpect(
+            jsonPath("$.status")
+                .value(404))
+        .andExpect(
+            jsonPath("$.error")
+                .value("AUDIT_NOT_FOUND"))
+        .andExpect(
+            jsonPath("$.message")
+                .value(
+                    "Risk evaluation audit not found "
+                        + "for evaluation ID: "
+                        + evaluationId))
+        .andExpect(
+            jsonPath("$.path")
+                .value(
+                    "/api/v1/audits/"
+                        + evaluationId))
+        .andExpect(
+            jsonPath("$.fieldErrors.length()")
+                .value(0));
   }
 
   private String findEvaluationIdByEventId(
