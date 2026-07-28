@@ -1,0 +1,41 @@
+name: fraud-risk-decision-engine
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${FRAUD_RISK_POSTGRES_DB:-fraud_risk}
+      POSTGRES_USER: ${FRAUD_RISK_POSTGRES_USER:-fraud_risk}
+      POSTGRES_PASSWORD: ${FRAUD_RISK_POSTGRES_PASSWORD:-fraud_risk_local}
+    volumes:
+      - fraud-risk-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready
+          -U $${POSTGRES_USER}
+          -d $${POSTGRES_DB}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+    image: fraud-risk-engine:local
+    environment:
+      SPRING_DATASOURCE_URL: >-
+        jdbc:postgresql://postgres:5432/${FRAUD_RISK_POSTGRES_DB:-fraud_risk}
+      SPRING_DATASOURCE_USERNAME: ${FRAUD_RISK_POSTGRES_USER:-fraud_risk}
+      SPRING_DATASOURCE_PASSWORD: ${FRAUD_RISK_POSTGRES_PASSWORD:-fraud_risk_local}
+      FRAUD_RISK_AUDIT_PERSISTENCE_ENABLED: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
+volumes:
+  fraud-risk-postgres-data:
