@@ -4,7 +4,7 @@ Spring Boot backend for the Fraud Risk Decision Engine.
 
 This module will expose APIs for evaluating synthetic authentication and transaction events using deterministic and explainable risk rules.
 
-The current implementation contains only the initial Spring Boot application foundation.
+The current implementation provides a complete synthetic risk-evaluation flow with PostgreSQL audit persistence, REST audit retrieval, and a reproducible Docker Compose runtime.
 
 ## Requirements
 
@@ -699,7 +699,7 @@ Example response:
 
 ```json
 {
-  "timestamp": "2026-07-2,
+  "timestamp": "2026-07-27T06:30:00Z",
   "status": 404,
   "error": "AUDIT_NOT_FOUND",
   "message": "Risk evaluation audit not found for evaluation ID: synthetic-missing-evaluation-001",
@@ -728,3 +728,146 @@ remain outside the current scope.
 
 All request examples, evaluation IDs, event IDs, rule results, and audit records
 are fictional and synthetic.
+
+## Local runtime with Docker Compose
+
+The repository includes a reproducible local environment containing:
+
+- the Spring Boot backend running with Java 17;
+- PostgreSQL 16;
+- automatic Flyway database migrations;
+- backend and database health checks;
+- a named PostgreSQL volume for local audit persistence.
+
+All database names, users, passwords, events, actors, and transactions in this
+configuration are fictional and intended only for local development.
+
+### Start the complete stack
+
+From the repository root:
+
+```bash
+docker compose up --build --detach --wait
+```
+
+Check the service status:
+
+```bash
+docker compose ps
+```
+
+Both `postgres` and `backend` should report a healthy status.
+
+### Verify application health
+
+```bash
+curl --fail --silent http://localhost:8080/actuator/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "UP"
+}
+```
+
+### Submit a synthetic transaction evaluation
+
+```bash
+curl --request POST \
+  --url http://localhost:8080/api/v1/evaluations/transactions \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "eventId": "synthetic-compose-transaction-001",
+    "occurredAt": "2026-07-28T03:15:00Z",
+    "actorReference": "synthetic-compose-actor-001",
+    "transactionType": "TRANSFER",
+    "amount": 1500.00,
+    "currency": "USD",
+    "destinationReference": "synthetic-compose-destination-001",
+    "newBeneficiary": true,
+    "recentTransactionCount": 5
+  }'
+```
+
+The example produces a risk score of `65` and a `REVIEW` decision.
+
+### Confirm persistence and obtain the evaluation ID
+
+```bash
+docker compose exec -T postgres \
+  sh -lc 'psql \
+    --username "$POSTGRES_USER" \
+    --dbname "$POSTGRES_DB" \
+    --tuples-only \
+    --no-align \
+    --command "SELECT evaluation_id
+               FROM risk_evaluation_audit
+               WHERE event_id = '\''synthetic-compose-transaction-001'\''
+               ORDER BY evaluated_at DESC
+               LIMIT 1;"'
+```
+
+The command returns the UUID generated for the persisted evaluation.
+
+### Retrieve the persisted audit
+
+Replace `<evaluation-id>` with the returned UUID:
+
+```bash
+curl --request GET \
+  --url http://localhost:8080/api/v1/audits/<evaluation-id>
+```
+
+The response contains the evaluation type, timestamp, score, decision, and
+ordered rule results.
+
+### Restart the backend without deleting database data
+
+```bash
+docker compose restart backend
+```
+
+The PostgreSQL container and named volume remain available, so previously
+persisted audits can still be retrieved after the backend becomes healthy.
+
+### Stop the stack
+
+```bash
+docker compose down
+```
+
+This removes the containers and network but preserves the named PostgreSQL
+volume.
+
+### Reset the local database
+
+```bash
+docker compose down --volumes
+```
+
+This removes the containers and the project-owned PostgreSQL volume. The next
+startup creates a clean database and applies the Flyway migrations again.
+
+### View backend logs
+
+```bash
+docker compose logs --follow backend
+```
+
+### Validate the Compose configuration
+
+```bash
+docker compose config --quiet
+```
+
+### Corporate TLS inspection
+
+Some managed corporate networks inspect HTTPS traffic using an organization
+certificate authority. Developers working in such environments should follow
+their organization's security policy and provide any required CA certificate
+through a local, non-versioned Docker BuildKit secret.
+
+Corporate certificates, private keys, proxy credentials, and local Compose
+overrides must never be committed to this repository.
