@@ -122,6 +122,15 @@ Additional security, privacy, availability, regulatory, operational, and governa
 9. Add Docker Compose and automated CI checks.
 10. Complete security documentation and publish the first MVP release.
 
+## Security Documentation
+
+The version 1 security architecture and threat model document the system's trust boundaries, protected assets, implemented controls, known gaps, residual risks, and recommended future hardening.
+
+- [Security Architecture](docs/security/architecture.md)
+- [STRIDE Threat Model](docs/security/threat-model.md)
+
+These documents describe the current non-production implementation and do not claim regulatory compliance, production security, or real-world fraud-prevention effectiveness.
+
 ## License
 
 This project is licensed under the Apache License 2.0.
