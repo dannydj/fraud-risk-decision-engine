@@ -1,136 +1,388 @@
 # Fraud Risk Decision Engine
 
-An explainable fraud-risk decision engine for evaluating synthetic authentication and transaction events.
+An explainable and auditable fraud-risk decision engine for evaluating fictional and synthetic authentication and transaction events.
 
-This project is aligned with **Secure Digital Banking & Fraud Prevention Engineering** and is designed to demonstrate how deterministic risk rules, scoring, auditability, and resilient decision policies can be implemented using a generic architecture.
+The project demonstrates deterministic risk rules, transparent scoring, PostgreSQL-backed audit persistence, reproducible verification, and explicit security analysis through a modular Java backend.
 
-## Project Status
+> **Portfolio scope:** This is a non-production educational and professional project. It does not process real customer or financial data.
 
-**Current phase:** Repository foundation and MVP definition.
+## Version 1.0.0
 
-Application code has not been implemented yet.
+Version `1.0.0` is the first stable portfolio release.
 
-## Purpose
+- [GitHub Release v1.0.0](https://github.com/dannydj/fraud-risk-decision-engine/releases/tag/v1.0.0)
+- [Version 1.0.0 evidence package](docs/evidence/v1.0.0/README.md)
+- [Changelog](CHANGELOG.md)
+- [End-to-end reproduction guide](docs/evidence/v1.0.0/reproduction.md)
 
-The Fraud Risk Decision Engine will receive synthetic digital-banking events and produce an explainable risk decision.
+The release and tag links become active when the final release publication is completed.
 
-Each evaluation will return:
+## Implemented capabilities
 
-* a risk score;
-* an `ALLOW`, `REVIEW`, or `DENY` decision;
-* the rules that were triggered;
-* human-readable explanations;
-* evaluation and ruleset version information;
-* an auditable record of the decision.
+Version `1.0.0` includes:
 
-The initial implementation will focus on deterministic and transparent rules rather than machine-learning models.
+- deterministic authentication-risk evaluation;
+- deterministic transaction-risk evaluation;
+- explainable rule results;
+- risk scores from `0` to `100`;
+- threshold-based decisions;
+- PostgreSQL-backed audit persistence;
+- audit retrieval by evaluation identifier;
+- Flyway database migrations;
+- Docker Compose local execution;
+- automated domain, application, web, and PostgreSQL integration tests;
+- a reproducible synthetic benchmark;
+- security architecture documentation;
+- a STRIDE-based threat model.
 
-## MVP Capabilities
+## Current decision behavior
 
-The MVP is expected to support:
+The fictional demonstration thresholds are:
 
-* authentication-event evaluation;
-* transaction-event evaluation;
-* explainable risk rules;
-* risk scoring from `0` to `100`;
-* `ALLOW`, `REVIEW`, and `DENY` decisions;
-* triggered-rule reporting;
-* audit-trail persistence;
-* idempotent processing using `eventId`;
-* fail-open and fail-closed behavior;
-* automated backend and frontend tests;
-* a minimal interface for submitting and reviewing synthetic events.
+| Score | Decision |
+|---:|---|
+| `0–39` | `ALLOW` |
+| `40–69` | `REVIEW` |
+| `70–100` | `DENY` |
 
-## Architecture Direction
+Under the current version 1 rules:
 
-The project will begin as a **modular monolith** using a lightweight hexagonal architecture.
+- authentication scores can reach a maximum of `60`;
+- transaction scores can reach a maximum of `65`;
+- `ALLOW` and `REVIEW` are reachable;
+- `DENY` is not reachable.
 
-The main architectural areas will be:
+This limitation is documented transparently. The benchmark does not alter rules or thresholds to manufacture a `DENY` result.
 
-* **Domain:** risk events, rules, scores, decisions, and policies;
-* **Application:** evaluation use cases and orchestration;
-* **Infrastructure:** REST APIs, persistence, configuration, and external adapters;
-* **Frontend:** synthetic-event submission and evaluation-history visualization.
+## Explainability
 
-This approach keeps the MVP understandable and deployable while maintaining clear boundaries between business logic and technical infrastructure.
+Each evaluation returns:
 
-## Technology Stack
+- event identifier;
+- total risk score;
+- final decision;
+- complete ordered rule results;
+- rule code;
+- rule name;
+- triggered status;
+- score impact;
+- human-readable explanation;
+- rule version.
 
-### Backend
+Explainability shows why the deterministic engine produced an outcome. It does not establish predictive accuracy or real-world fraud-detection effectiveness.
 
-* Java 17
-* Spring Boot
-* PostgreSQL
-* JUnit
+## Auditability
 
-### Frontend
+Completed authentication and transaction evaluations are stored as audit records in PostgreSQL.
 
-* React
-* TypeScript
-* Vitest
-* React Testing Library
+The audit model preserves:
 
-### Engineering and Delivery
+- generated evaluation identifier;
+- original event identifier;
+- evaluation type;
+- evaluation timestamp;
+- risk score;
+- final decision;
+- ordered rule results.
 
-* Docker Compose
-* GitHub Actions
-* GitHub Issues
-* Feature branches
-* Pull requests
-* Semantic versioning and GitHub Releases
+Audit records can be retrieved through:
 
-## Synthetic Data Policy
+```text
+GET /api/v1/audits/{evaluationId}
+```
 
-This repository must use exclusively fictional and synthetic data created specifically for this project.
+Version 1 does not provide cryptographically immutable storage, authenticated caller attribution, production retention, backup, or recovery controls.
 
-It must not contain:
+## Architecture
 
-* real customer or employee information;
-* real account, card, transaction, device, or session identifiers;
-* proprietary source code;
-* private endpoints or credentials;
-* employer or client configurations;
-* proprietary fraud-detection rules;
-* screenshots or documents from private systems;
-* confidential implementation details.
+The backend is a modular monolith using a lightweight hexagonal architecture.
 
-Any resemblance between sample data and real persons, organizations, systems, or transactions is unintended.
+- **Domain:** events, rules, scores, decisions, explanations, and policies.
+- **Application:** commands, use cases, orchestration, and ports.
+- **Infrastructure:** REST APIs, PostgreSQL adapters, configuration, migrations, and runtime integration.
+- **Benchmark:** synthetic scenarios, endpoint execution, validation, and reporting.
 
-## Non-Production Disclaimer
+The domain and application layers remain independent from HTTP, SQL, PostgreSQL, Docker Compose, and benchmark file formats.
 
-This project is an educational and professional portfolio implementation.
-
-It is not intended to:
-
-* process real financial transactions;
-* make real customer-risk decisions;
-* replace a production fraud-management platform;
-* provide regulatory, compliance, financial, or security guarantees.
-
-Additional security, privacy, availability, regulatory, operational, and governance controls would be required before using a similar system in a production environment.
-
-## Initial Roadmap
-
-1. Define the MVP, architecture, and data policy.
-2. Initialize the Spring Boot backend.
-3. Implement an authentication-event evaluation slice.
-4. Add explainable risk rules and scoring.
-5. Add transaction-event evaluation.
-6. Persist evaluations and audit records in PostgreSQL.
-7. Implement idempotency and failure policies.
-8. Build the React interface.
-9. Add Docker Compose and automated CI checks.
-10. Complete security documentation and publish the first MVP release.
-
-## Security Documentation
-
-The version 1 security architecture and threat model document the system's trust boundaries, protected assets, implemented controls, known gaps, residual risks, and recommended future hardening.
+See:
 
 - [Security Architecture](docs/security/architecture.md)
 - [STRIDE Threat Model](docs/security/threat-model.md)
 
-These documents describe the current non-production implementation and do not claim regulatory compliance, production security, or real-world fraud-prevention effectiveness.
+## Technology stack
+
+### Backend
+
+- Java 17
+- Spring Boot 4.1.0
+- Spring Web MVC
+- Spring JDBC
+- PostgreSQL 16
+- Flyway
+- JUnit
+- Testcontainers
+- Maven Wrapper
+
+### Runtime and verification
+
+- Docker Compose
+- Python 3 benchmark scripts using the standard library
+- GitHub Issues and pull requests
+- Semantic versioning
+- GitHub Releases
+
+## REST endpoints
+
+### Health
+
+```text
+GET /actuator/health
+```
+
+### Authentication evaluation
+
+```text
+POST /api/v1/evaluations/authentication
+```
+
+Representative synthetic request:
+
+```json
+{
+  "eventId": "SYNTHETIC-AUTH-001",
+  "occurredAt": "2026-01-15T10:00:00Z",
+  "actorReference": "SYNTHETIC-ACTOR-001",
+  "channel": "WEB",
+  "newDevice": true,
+  "failedAttempts": 3
+}
+```
+
+Expected high-level outcome:
+
+```json
+{
+  "eventId": "SYNTHETIC-AUTH-001",
+  "riskScore": 60,
+  "decision": "REVIEW"
+}
+```
+
+The complete response also contains all rule results.
+
+### Transaction evaluation
+
+```text
+POST /api/v1/evaluations/transactions
+```
+
+Representative synthetic request:
+
+```json
+{
+  "eventId": "SYNTHETIC-TX-001",
+  "occurredAt": "2026-01-15T10:05:00Z",
+  "actorReference": "SYNTHETIC-ACTOR-002",
+  "transactionType": "TRANSFER",
+  "amount": 1250.00,
+  "currency": "USD",
+  "destinationReference": "SYNTHETIC-DESTINATION-001",
+  "newBeneficiary": true,
+  "recentTransactionCount": 6
+}
+```
+
+Expected high-level outcome:
+
+```json
+{
+  "eventId": "SYNTHETIC-TX-001",
+  "riskScore": 65,
+  "decision": "REVIEW"
+}
+```
+
+The complete response also contains all rule results.
+
+### Audit retrieval
+
+```text
+GET /api/v1/audits/{evaluationId}
+```
+
+See the [reproduction guide](docs/evidence/v1.0.0/reproduction.md) for a complete synthetic evaluation and audit retrieval sequence.
+
+## Quick start
+
+Validate and start the local runtime:
+
+```bash
+docker compose config --quiet
+
+docker compose up   --build   --detach   --wait   --wait-timeout 180
+```
+
+Verify health:
+
+```bash
+curl   --fail   --silent   --show-error   http://localhost:8080/actuator/health
+
+echo
+```
+
+Stop the runtime:
+
+```bash
+docker compose down
+```
+
+For complete verification from a clean checkout, use the [version 1.0.0 reproduction guide](docs/evidence/v1.0.0/reproduction.md).
+
+## Synthetic benchmark
+
+The benchmark exercises the existing public authentication and transaction REST endpoints.
+
+It contains:
+
+- 4 authentication scenarios;
+- 4 transaction scenarios;
+- all 8 currently possible version 1 rule combinations;
+- 6 expected `ALLOW` decisions;
+- 2 expected `REVIEW` decisions;
+- deterministic functional results;
+- separate environment-dependent timing results;
+- automatic report generation and validation.
+
+Run it with the local runtime available:
+
+```bash
+python3 benchmark/run_benchmark.py
+python3 benchmark/generate_report.py
+python3 benchmark/validate_benchmark.py
+```
+
+References:
+
+- [Benchmark guide](benchmark/README.md)
+- [Synthetic scenarios](benchmark/data/scenarios-v1.json)
+- [Deterministic results](benchmark/results/benchmark-results-v1.json)
+- [Benchmark report](benchmark/report.md)
+
+The benchmark demonstrates deterministic scenario coverage. It does not measure predictive accuracy, false-positive rates, false-negative rates, or production performance.
+
+## Tests
+
+Run the complete backend test suite with Java 17:
+
+```bash
+cd backend
+./mvnw clean test
+```
+
+Verified version `1.0.0` result:
+
+```text
+Tests run: 186, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+Test coverage includes:
+
+- domain rules and decision boundaries;
+- application services and ports;
+- request validation and structured errors;
+- authentication and transaction controllers;
+- audit persistence and retrieval;
+- PostgreSQL integration through Testcontainers.
+
+## Evidence package
+
+The repository-native evidence package is located at:
+
+- [Version 1.0.0 evidence package](docs/evidence/v1.0.0/README.md)
+
+It contains:
+
+- [Executive summary](docs/evidence/v1.0.0/executive-summary.md)
+- [Reproduction guide](docs/evidence/v1.0.0/reproduction.md)
+- [Verification index](docs/evidence/v1.0.0/verification-index.md)
+
+The verification index connects capabilities to implementation files, tests, issues, pull requests, commits, benchmark outputs, and security documentation.
+
+## Security documentation
+
+- [Security Architecture](docs/security/architecture.md)
+- [STRIDE Threat Model](docs/security/threat-model.md)
+
+These documents describe:
+
+- protected assets;
+- four trust boundaries;
+- implemented controls;
+- missing production controls;
+- residual risks;
+- future hardening recommendations;
+- privacy and non-production limitations.
+
+They do not claim regulatory compliance, production security, or independent penetration-test approval.
+
+## Synthetic data and confidentiality policy
+
+This repository uses exclusively fictional and synthetic data created for this project.
+
+It must not contain:
+
+- real customer, employee, or user information;
+- real account, card, transaction, device, or session identifiers;
+- employer, client, vendor, or financial-institution information;
+- credentials, tokens, private endpoints, keys, or certificates;
+- production transactions;
+- proprietary source code;
+- proprietary fraud-detection rules;
+- confidential operational information.
+
+Any resemblance between the synthetic examples and real people, organizations, systems, or transactions is unintended.
+
+## Known version 1 limitations
+
+Version `1.0.0` does not implement:
+
+- API authentication or authorization;
+- idempotent or replay-resistant event processing;
+- rate limiting or WAF protection;
+- centralized secrets management;
+- production encryption enforcement;
+- centralized monitoring or SIEM;
+- backup or disaster recovery;
+- immutable audit storage;
+- production supply-chain attestation;
+- a frontend.
+
+The project does not claim:
+
+- production readiness;
+- regulatory compliance;
+- predictive fraud-detection accuracy;
+- real-world fraud-prevention effectiveness;
+- prevented financial losses;
+- adoption by any employer, client, vendor, or financial institution;
+- production performance guarantees;
+- national-scale or commercial impact.
+
+## Future work
+
+Potential future versions may explore:
+
+- authenticated and authorized API access;
+- replay protection and idempotency;
+- operational monitoring;
+- stronger secrets and configuration management;
+- additional synthetic risk signals;
+- a separate review interface;
+- deployment automation.
+
+Future work must preserve the synthetic-data policy and must not be described as implemented until it is verifiable in the repository.
 
 ## License
 
-This project is licensed under the Apache License 2.0.
+This project is licensed under the [Apache License 2.0](LICENSE).
