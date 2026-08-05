@@ -1,0 +1,41 @@
+{
+  "averageDurationMs": 6.144,
+  "benchmarkVersion": "1.0",
+  "notice": "Timing values are environment-dependent and are not a production performance guarantee.",
+  "scenarioCount": 8,
+  "scenarioTimings": [
+    {
+      "durationMs": 13.838,
+      "scenarioId": "AUTH-ALLOW-NO-SIGNALS"
+    },
+    {
+      "durationMs": 4.303,
+      "scenarioId": "AUTH-ALLOW-NEW-DEVICE"
+    },
+    {
+      "durationMs": 5.115,
+      "scenarioId": "AUTH-ALLOW-REPEATED-FAILURES"
+    },
+    {
+      "durationMs": 4.477,
+      "scenarioId": "AUTH-REVIEW-COMBINED-SIGNALS"
+    },
+    {
+      "durationMs": 7.218,
+      "scenarioId": "TX-ALLOW-NO-SIGNALS"
+    },
+    {
+      "durationMs": 4.524,
+      "scenarioId": "TX-ALLOW-NEW-BENEFICIARY"
+    },
+    {
+      "durationMs": 4.652,
+      "scenarioId": "TX-ALLOW-VELOCITY"
+    },
+    {
+      "durationMs": 4.79,
+      "scenarioId": "TX-REVIEW-COMBINED-SIGNALS"
+    }
+  ],
+  "totalDurationMs": 49.151
+}
