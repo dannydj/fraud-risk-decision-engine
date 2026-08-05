@@ -1,0 +1,85 @@
+{
+  "benchmarkVersion": "1.0",
+  "dataset": "data/scenarios-v1.json",
+  "results": [
+    {
+      "decision": "ALLOW",
+      "evaluationType": "AUTHENTICATION",
+      "eventId": "synthetic-auth-event-001",
+      "riskScore": 0,
+      "scenarioId": "AUTH-ALLOW-NO-SIGNALS",
+      "triggeredRuleCodes": []
+    },
+    {
+      "decision": "ALLOW",
+      "evaluationType": "AUTHENTICATION",
+      "eventId": "synthetic-auth-event-002",
+      "riskScore": 25,
+      "scenarioId": "AUTH-ALLOW-NEW-DEVICE",
+      "triggeredRuleCodes": [
+        "AUTH_NEW_DEVICE"
+      ]
+    },
+    {
+      "decision": "ALLOW",
+      "evaluationType": "AUTHENTICATION",
+      "eventId": "synthetic-auth-event-003",
+      "riskScore": 35,
+      "scenarioId": "AUTH-ALLOW-REPEATED-FAILURES",
+      "triggeredRuleCodes": [
+        "AUTH_REPEATED_FAILURES"
+      ]
+    },
+    {
+      "decision": "REVIEW",
+      "evaluationType": "AUTHENTICATION",
+      "eventId": "synthetic-auth-event-004",
+      "riskScore": 60,
+      "scenarioId": "AUTH-REVIEW-COMBINED-SIGNALS",
+      "triggeredRuleCodes": [
+        "AUTH_NEW_DEVICE",
+        "AUTH_REPEATED_FAILURES"
+      ]
+    },
+    {
+      "decision": "ALLOW",
+      "evaluationType": "TRANSACTION",
+      "eventId": "synthetic-transaction-event-001",
+      "riskScore": 0,
+      "scenarioId": "TX-ALLOW-NO-SIGNALS",
+      "triggeredRuleCodes": []
+    },
+    {
+      "decision": "ALLOW",
+      "evaluationType": "TRANSACTION",
+      "eventId": "synthetic-transaction-event-002",
+      "riskScore": 30,
+      "scenarioId": "TX-ALLOW-NEW-BENEFICIARY",
+      "triggeredRuleCodes": [
+        "NEW_BENEFICIARY"
+      ]
+    },
+    {
+      "decision": "ALLOW",
+      "evaluationType": "TRANSACTION",
+      "eventId": "synthetic-transaction-event-003",
+      "riskScore": 35,
+      "scenarioId": "TX-ALLOW-VELOCITY",
+      "triggeredRuleCodes": [
+        "TRANSACTION_VELOCITY"
+      ]
+    },
+    {
+      "decision": "REVIEW",
+      "evaluationType": "TRANSACTION",
+      "eventId": "synthetic-transaction-event-004",
+      "riskScore": 65,
+      "scenarioId": "TX-REVIEW-COMBINED-SIGNALS",
+      "triggeredRuleCodes": [
+        "NEW_BENEFICIARY",
+        "TRANSACTION_VELOCITY"
+      ]
+    }
+  ],
+  "scenarioCount": 8
+}

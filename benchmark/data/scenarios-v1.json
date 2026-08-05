@@ -1,0 +1,168 @@
+{
+  "benchmarkVersion": "1.0",
+  "description": "Fictional and synthetic scenarios covering every rule combination reachable through the version 1 public evaluation endpoints.",
+  "scenarios": [
+    {
+      "scenarioId": "AUTH-ALLOW-NO-SIGNALS",
+      "evaluationType": "AUTHENTICATION",
+      "request": {
+        "eventId": "synthetic-auth-event-001",
+        "occurredAt": "2026-01-15T10:00:00Z",
+        "actorReference": "synthetic-auth-actor-001",
+        "channel": "WEB",
+        "newDevice": false,
+        "failedAttempts": 0
+      },
+      "expected": {
+        "riskScore": 0,
+        "decision": "ALLOW",
+        "triggeredRuleCodes": []
+      }
+    },
+    {
+      "scenarioId": "AUTH-ALLOW-NEW-DEVICE",
+      "evaluationType": "AUTHENTICATION",
+      "request": {
+        "eventId": "synthetic-auth-event-002",
+        "occurredAt": "2026-01-15T10:05:00Z",
+        "actorReference": "synthetic-auth-actor-002",
+        "channel": "MOBILE",
+        "newDevice": true,
+        "failedAttempts": 0
+      },
+      "expected": {
+        "riskScore": 25,
+        "decision": "ALLOW",
+        "triggeredRuleCodes": [
+          "AUTH_NEW_DEVICE"
+        ]
+      }
+    },
+    {
+      "scenarioId": "AUTH-ALLOW-REPEATED-FAILURES",
+      "evaluationType": "AUTHENTICATION",
+      "request": {
+        "eventId": "synthetic-auth-event-003",
+        "occurredAt": "2026-01-15T10:10:00Z",
+        "actorReference": "synthetic-auth-actor-003",
+        "channel": "WEB",
+        "newDevice": false,
+        "failedAttempts": 3
+      },
+      "expected": {
+        "riskScore": 35,
+        "decision": "ALLOW",
+        "triggeredRuleCodes": [
+          "AUTH_REPEATED_FAILURES"
+        ]
+      }
+    },
+    {
+      "scenarioId": "AUTH-REVIEW-COMBINED-SIGNALS",
+      "evaluationType": "AUTHENTICATION",
+      "request": {
+        "eventId": "synthetic-auth-event-004",
+        "occurredAt": "2026-01-15T10:15:00Z",
+        "actorReference": "synthetic-auth-actor-004",
+        "channel": "MOBILE",
+        "newDevice": true,
+        "failedAttempts": 3
+      },
+      "expected": {
+        "riskScore": 60,
+        "decision": "REVIEW",
+        "triggeredRuleCodes": [
+          "AUTH_NEW_DEVICE",
+          "AUTH_REPEATED_FAILURES"
+        ]
+      }
+    },
+    {
+      "scenarioId": "TX-ALLOW-NO-SIGNALS",
+      "evaluationType": "TRANSACTION",
+      "request": {
+        "eventId": "synthetic-transaction-event-001",
+        "occurredAt": "2026-01-15T11:00:00Z",
+        "actorReference": "synthetic-transaction-actor-001",
+        "transactionType": "TRANSFER",
+        "amount": 125.50,
+        "currency": "USD",
+        "destinationReference": "synthetic-destination-001",
+        "newBeneficiary": false,
+        "recentTransactionCount": 0
+      },
+      "expected": {
+        "riskScore": 0,
+        "decision": "ALLOW",
+        "triggeredRuleCodes": []
+      }
+    },
+    {
+      "scenarioId": "TX-ALLOW-NEW-BENEFICIARY",
+      "evaluationType": "TRANSACTION",
+      "request": {
+        "eventId": "synthetic-transaction-event-002",
+        "occurredAt": "2026-01-15T11:05:00Z",
+        "actorReference": "synthetic-transaction-actor-002",
+        "transactionType": "PAYMENT",
+        "amount": 240.00,
+        "currency": "USD",
+        "destinationReference": "synthetic-destination-002",
+        "newBeneficiary": true,
+        "recentTransactionCount": 0
+      },
+      "expected": {
+        "riskScore": 30,
+        "decision": "ALLOW",
+        "triggeredRuleCodes": [
+          "NEW_BENEFICIARY"
+        ]
+      }
+    },
+    {
+      "scenarioId": "TX-ALLOW-VELOCITY",
+      "evaluationType": "TRANSACTION",
+      "request": {
+        "eventId": "synthetic-transaction-event-003",
+        "occurredAt": "2026-01-15T11:10:00Z",
+        "actorReference": "synthetic-transaction-actor-003",
+        "transactionType": "TRANSFER",
+        "amount": 375.75,
+        "currency": "USD",
+        "destinationReference": "synthetic-destination-003",
+        "newBeneficiary": false,
+        "recentTransactionCount": 5
+      },
+      "expected": {
+        "riskScore": 35,
+        "decision": "ALLOW",
+        "triggeredRuleCodes": [
+          "TRANSACTION_VELOCITY"
+        ]
+      }
+    },
+    {
+      "scenarioId": "TX-REVIEW-COMBINED-SIGNALS",
+      "evaluationType": "TRANSACTION",
+      "request": {
+        "eventId": "synthetic-transaction-event-004",
+        "occurredAt": "2026-01-15T11:15:00Z",
+        "actorReference": "synthetic-transaction-actor-004",
+        "transactionType": "PAYMENT",
+        "amount": 510.25,
+        "currency": "USD",
+        "destinationReference": "synthetic-destination-004",
+        "newBeneficiary": true,
+        "recentTransactionCount": 5
+      },
+      "expected": {
+        "riskScore": 65,
+        "decision": "REVIEW",
+        "triggeredRuleCodes": [
+          "NEW_BENEFICIARY",
+          "TRANSACTION_VELOCITY"
+        ]
+      }
+    }
+  ]
+}
